@@ -38,6 +38,45 @@ graph TB
 
     client --> requestLogger[request_log decorator]
     requestLogger --> Handlers
+    requestLogger -->|updates| requests[Requests in singleton/requests.py]
+    stats -->|reads| requests
+
+    factory[factories/records.py]
+    caloriesBuilder[builders/calories_response.py]
+    dataModels[models/data.py]
+    enums[models/enums.py]
+    constants[models/const.py: LIFESTYLE_ACTIVITY and ACTIVITY_FOR_API]
+
+    postLog -->|uses| factory
+    undo -->|uses| factory
+    getNotes -->|uses| factory
+    postAct -->|uses| factory
+    getAct -->|uses| factory
+    getCal -->|uses| factory
+    getCal -->|assembles with| caloriesBuilder
+    postUser -->|uses| factory
+    stats -->|uses| factory
+    targets -->|uses| factory
+    factory -->|creates| dataModels
+    caloriesBuilder -->|creates| dataModels
+    dataModels -->|uses| enums
+    targets -->|create_targets_response and uses| constants
+
+    postLog -->|reads and writes| logs1[logs.json]
+    postLog -->|reads| activities1[activities.json]
+    postLog -->|writes| notices1[notices.json]
+    undo -->|writes| logs2[logs.json]
+    getNotes -->|reads| notices2[notices.json]
+    getCal -->|reads| logs3[logs.json]
+    getCal -->|reads| activities2[activities.json]
+    postAct -->|writes| activities3[activities.json]
+    getAct -->|reads| activities4[activities.json]
+    postUser -->|writes| user1[user.json]
+    targets -->|reads| user2[user.json]
+    targets -->|reads| logs4[logs.json]
+    targets -->|reads| activities5[activities.json]
+    targets -->|calls| macros[Macros API]
+
     getAct ~~~ postAct
     postAct ~~~ postLog
     postLog ~~~ undo
@@ -46,25 +85,6 @@ graph TB
     getCal ~~~ postUser
     postUser ~~~ stats
     stats ~~~ targets
-
-    getAct -->|reads| a1[activities.json]
-    postAct -->|writes| a2[activities.json]
-    postLog -->|reads| a3[activities.json]
-    postLog -->|writes| logs1[logs.json]
-    postLog -->|writes| notes1[notices.json]
-    undo -->|writes| logs2[logs.json]
-    getNotes -->|reads| notes2[notices.json]
-    getCal -->|reads| logs3[logs.json]
-    getCal -->|reads| a4[activities.json]
-    postUser -->|writes| user1[user.json]
-    stats -->|reads| requests[Requests singleton]
-    targets -->|reads| user2[user.json]
-    targets -->|reads| logs4[logs.json]
-    targets -->|reads| a5[activities.json]
-    targets --> bands[LIFESTYLE_ACTIVITY]
-    bands --> names[ACTIVITY_FOR_API]
-    names -->|calls| macros[Macros API]
-    requestLogger -->|updates| requests[Requests singleton]
 ```
 
 Every API handler is wrapped by `request_log` from
