@@ -1,0 +1,43 @@
+"""Models used by the calorie API."""
+
+from .data import (
+    ActivityLogged,
+    ActivityRecord,
+    ActivityRequest,
+    ActivityResponse,
+    CaloriesLog,
+    CaloriesResponse,
+    ErrorResponse,
+    LogRequest,
+    LogResponse,
+    LogRow,
+    MacrosQuery,
+    PeriodRequest,
+    RequestStatsResponse,
+    TargetsResponse,
+    UserProfileResponse,
+    UserRecord,
+    UserRequest,
+    WeeklyGoalReached,
+)
+
+__all__ = [
+    "ActivityLogged",
+    "ActivityRecord",
+    "ActivityRequest",
+    "ActivityResponse",
+    "CaloriesLog",
+    "CaloriesResponse",
+    "ErrorResponse",
+    "LogRequest",
+    "LogResponse",
+    "LogRow",
+    "MacrosQuery",
+    "PeriodRequest",
+    "RequestStatsResponse",
+    "TargetsResponse",
+    "UserProfileResponse",
+    "UserRecord",
+    "UserRequest",
+    "WeeklyGoalReached",
+]
