@@ -4,7 +4,7 @@ from typing import Any, Callable
 
 from flask import request
 
-from singleton.request import Requests
+from singleton.requests import Requests
 
 
 def request_log(view: Callable[..., Any]) -> Callable[..., Any]:
