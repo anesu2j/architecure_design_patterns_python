@@ -1,12 +1,11 @@
-import json
-import urllib.parse
-import urllib.request
 from datetime import datetime, timedelta
 
 from flask import Flask, jsonify, request
 
+from adapters.database import database
 from builders.calories_response import CaloriesResponseBuilder
 from decorators.request_log import request_log
+from facades.data_target import DataTargetFacade, DataTargetFacadeError
 from factories.records import (
     addict,
     burned_calories,
@@ -21,20 +20,18 @@ from factories.records import (
     create_log_request,
     create_log_response,
     create_log_row,
-    create_macros_query,
     create_notice_records,
     create_period_request,
     create_request_stats_response,
-    create_targets_response,
     create_user_profile_response,
-    create_user_records,
     create_user_request,
     create_weekly_goal_reached,
 )
-from models.const import ACTIVITY_FOR_API, LIFESTYLE_ACTIVITY, WEEKLY_GOAL
+from models.const import WEEKLY_GOAL
 from singleton.requests import Requests
 
 app = Flask(__name__)
+data_target_facade = DataTargetFacade.get_instance()
 
 
 def error_response(message, status):
@@ -90,9 +87,7 @@ def _log_activity():
     entry = create_log_row(activity_type, minutes, logged_at)
     logs.append(entry)
 
-    out = open("data/logs.json", "w")
-    out.write(json.dumps([addict(row) for row in logs], indent=2))
-    out.close()
+    database.write_json("logs.json", [addict(row) for row in logs])
 
     print("saved", addict(entry), "burned", calories)
 
@@ -118,9 +113,7 @@ def _log_activity():
         notices.append(create_weekly_goal_reached(week_total, logged_at))
         print("weekly goal reached", week_total)
 
-    notices_out = open("data/notices.json", "w")
-    notices_out.write(json.dumps([addict(row) for row in notices], indent=2))
-    notices_out.close()
+    database.write_json("notices.json", [addict(row) for row in notices])
 
     response = create_log_response(
         entry,
@@ -141,9 +134,7 @@ def undo_log():
         return error_response("nothing to undo", 400)
 
     removed = logs.pop()
-    out = open("data/logs.json", "w")
-    out.write(json.dumps([addict(row) for row in logs], indent=2))
-    out.close()
+    database.write_json("logs.json", [addict(row) for row in logs])
     print("undid", removed)
     return jsonify(addict(removed)), 200
 
@@ -226,9 +217,7 @@ def _add_activity():
     entry = create_activity_record(name, calories_per_60_min)
     activities.append(entry)
 
-    out = open("data/activities.json", "w")
-    out.write(json.dumps([addict(row) for row in activities], indent=2))
-    out.close()
+    database.write_json("activities.json", [addict(row) for row in activities])
 
     print("saved activity", addict(entry))
     response = create_activity_response(name, calories_per_60_min)
@@ -356,9 +345,7 @@ def _save_user():
 
     saved = create_user_request(age, gender, weight_kg, height_cm, goal)
 
-    out = open("data/user.json", "w")
-    out.write(json.dumps(addict(saved), indent=2))
-    out.close()
+    database.write_json("user.json", addict(saved))
 
     print("saved user", addict(saved))
     response = create_user_profile_response(
@@ -379,107 +366,11 @@ def daily_targets():
 
 def _daily_targets():
     print("got a targets request", request.args)
-    period_request = create_period_request(request.args.get("period"))
-    period = period_request.period
-    now = datetime.now()
-
-    if period == "day":
-        start = now - timedelta(days=1)
-    elif period == "week":
-        start = now - timedelta(days=7)
-    elif period == "month":
-        start = now - timedelta(days=30)
-    else:
-        return error_response("period must be day, week or month", 400)
-
-    user_records = create_user_records()
-    if not user_records:
-        return error_response("user is not saved", 400)
-    user_record = user_records[0]
-    user = addict(user_record)
-
-    if (
-        "age" not in user
-        or "gender" not in user
-        or "weight_kg" not in user
-        or "height_cm" not in user
-        or "goal" not in user
-    ):
-        return error_response("saved user is missing details", 400)
-
-    gender = user["gender"]
-    if gender not in ("male", "female"):
-        return error_response("saved user gender is not supported", 400)
-
-    logs = create_log_records()
-    activities = create_activity_records()
-
-    total = 0
-    for item in logs:
-        when = datetime.strptime(item.logged_at, "%Y-%m-%dT%H:%M:%S")
-        if when < start or when > now:
-            continue
-
-        per_hour = None
-        for row in activities:
-            if row.name == item.type:
-                per_hour = row.calories_per_60_min
-                break
-
-        if per_hour is None:
-            print("skipping unknown activity", item.type)
-            continue
-
-        burned = burned_calories(per_hour, item.minutes)
-        total = total + burned
-
-    if period == "day":
-        weekly_calories = total * 7
-    elif period == "week":
-        weekly_calories = total
-    else:
-        weekly_calories = int(round(total * 7 / 30))
-
-    level = "not active"
-    for name in ("not active", "little activity", "moderate", "active", "very active"):
-        band = LIFESTYLE_ACTIVITY[name][gender]
-        if weekly_calories >= band["min_calories_per_week"]:
-            level = name
-
-    api_activity = ACTIVITY_FOR_API[level]
-    macros_query = create_macros_query(
-        user["age"],
-        gender,
-        user["weight_kg"],
-        user["height_cm"],
-        api_activity,
-        user["goal"],
-    )
-    query = urllib.parse.urlencode(addict(macros_query))
-    url = "https://calorieapiadmin.com/api/v1/public/calc/macros?" + query
-    print("calling", url)
-
     try:
-        outgoing = urllib.request.Request(
-            url, headers={"User-Agent": "calorie-lab/1.0"}
-        )
-        remote = urllib.request.urlopen(outgoing, timeout=10)
-        payload = json.loads(remote.read().decode())
-        remote.close()
-    except Exception as err:
-        print("macros api failed", err)
-        return error_response("could not load daily targets", 502)
+        response = data_target_facade.get_daily_targets(request.args.get("period"))
+    except DataTargetFacadeError as error:
+        return error_response(error.message, error.status_code)
 
-    response = create_targets_response(
-        period,
-        total,
-        weekly_calories,
-        level,
-        api_activity,
-        payload.get("daily_targets"),
-        payload.get("bmr"),
-        payload.get("tdee"),
-    )
     return jsonify(addict(response))
 
 

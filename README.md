@@ -46,6 +46,9 @@ graph TB
     dataModels[models/data.py]
     enums[models/enums.py]
     constants[models/const.py: LIFESTYLE_ACTIVITY and ACTIVITY_FOR_API]
+    databaseAdapter[adapters/database.py]
+    macrosAdapter[adapters/macros.py]
+    targetFacade[facades/data_target.py]
 
     postLog -->|uses| factory
     undo -->|uses| factory
@@ -60,22 +63,24 @@ graph TB
     factory -->|creates| dataModels
     caloriesBuilder -->|creates| dataModels
     dataModels -->|uses| enums
-    targets -->|create_targets_response and uses| constants
+    targets -->|delegates period| targetFacade
+    targetFacade -->|calculates targets| factory
+    targetFacade -->|loads user| databaseAdapter
+    targetFacade -->|requests macros| macrosAdapter
+    targetFacade -->|uses lifestyle thresholds| constants
+    macrosAdapter -->|uses activity mapping| constants
+    macrosAdapter -->|urllib| macrosApi[Macros API]
 
-    postLog -->|reads and writes| logs1[logs.json]
-    postLog -->|reads| activities1[activities.json]
-    postLog -->|writes| notices1[notices.json]
-    undo -->|writes| logs2[logs.json]
-    getNotes -->|reads| notices2[notices.json]
-    getCal -->|reads| logs3[logs.json]
-    getCal -->|reads| activities2[activities.json]
-    postAct -->|writes| activities3[activities.json]
-    getAct -->|reads| activities4[activities.json]
-    postUser -->|writes| user1[user.json]
-    targets -->|reads| user2[user.json]
-    targets -->|reads| logs4[logs.json]
-    targets -->|reads| activities5[activities.json]
-    targets -->|calls| macros[Macros API]
+    postLog --> databaseAdapter
+    undo --> databaseAdapter
+    getNotes --> databaseAdapter
+    getCal --> databaseAdapter
+    postAct --> databaseAdapter
+    getAct --> databaseAdapter
+    postUser --> databaseAdapter
+    targets --> databaseAdapter
+    factory --> databaseAdapter
+    databaseAdapter --> localJson[Local JSON files]
 
     getAct ~~~ postAct
     postAct ~~~ postLog
@@ -100,7 +105,9 @@ Ten activities in `data/activities.json` each have calories burned per 60 minute
 
 `data/user.json` holds one profile: age, gender, weight, height, and a goal of `lose`, `maintain`, or `gain`. Saving again replaces that profile.
 
-`GET /targets` sums the calories burned in the requested period and scales that total to a week (a day is multiplied by 7, a month by 7/30). It compares the weekly total with `LIFESTYLE_ACTIVITY` in `app.py` and picks the highest lifestyle whose minimum the user has reached. That level is sent to the public macros calculator, which returns daily calories, protein, carbohydrates, and fat.
+`GET /targets` delegates the requested period to the data-target facade. The facade validates the period and saved profile, sums the calories burned in that period, scales the total to a week (a day is multiplied by 7, a month by 7/30), and chooses the lifestyle whose minimum the user has reached. It then asks the macros adapter for daily targets. Missing or invalid input remains a 400 response; macros service failures become a 502 response.
+
+The database adapter is the app's boundary around its local JSON-file storage. Record factories and the data-target facade use it to load JSON, and route handlers use it to save changes.
 
 | Lifestyle in this app | Value sent to the calculator |
 |---|---|
