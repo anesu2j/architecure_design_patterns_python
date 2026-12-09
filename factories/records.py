@@ -1,6 +1,6 @@
-import json
 from typing import Any, Dict, List, Union
 
+from adapters.database import database
 from models.data import (
     ActivityLogged,
     ActivityRecord,
@@ -92,11 +92,7 @@ def create_log_row(activity_type: str, minutes: Any, logged_at: str) -> LogRow:
 
 
 def create_log_records() -> List[LogRow]:
-    try:
-        with open("data/logs.json", "r") as logs_file:
-            rows = json.loads(logs_file.read())
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
-        return []
+    rows = database.read_json("logs.json", [])
     return [
         create_log_row(row["type"], row["minutes"], row["logged_at"]) for row in rows
     ]
@@ -107,11 +103,7 @@ def create_activity_record(name: str, calories_per_60_min: Any) -> ActivityRecor
 
 
 def create_activity_records() -> List[ActivityRecord]:
-    try:
-        with open("data/activities.json", "r") as activities_file:
-            rows = json.loads(activities_file.read())
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
-        return []
+    rows = database.read_json("activities.json", [])
     return [
         create_activity_record(row["name"], row["calories_per_60_min"])
         for row in rows
@@ -119,11 +111,7 @@ def create_activity_records() -> List[ActivityRecord]:
 
 
 def create_notice_records() -> List[Union[ActivityLogged, WeeklyGoalReached]]:
-    try:
-        with open("data/notices.json", "r") as notices_file:
-            rows = json.loads(notices_file.read())
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
-        return []
+    rows = database.read_json("notices.json", [])
 
     result = []
     for row in rows:
@@ -146,11 +134,7 @@ def create_notice_records() -> List[Union[ActivityLogged, WeeklyGoalReached]]:
 
 
 def create_user_records() -> List[UserRecord]:
-    try:
-        with open("data/user.json", "r") as user_file:
-            row = json.loads(user_file.read())
-    except (FileNotFoundError, json.JSONDecodeError, OSError):
-        return []
+    row = database.read_json("user.json", None)
     if not isinstance(row, dict):
         return []
     return [

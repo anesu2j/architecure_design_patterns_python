@@ -225,6 +225,14 @@ class TargetsResponse:
 
 
 @dataclass
+class MacroTargets:
+    activity: str
+    bmr: Number
+    tdee: Number
+    daily_targets: Any
+
+
+@dataclass
 class ErrorResponse:
     error: str
 
